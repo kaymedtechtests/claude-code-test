@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEURAL LINK // TERMINAL</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green: #00cfff;
+      --green-dim: #0088bb;
+      --green-dark: #002a3b;
+      --bg: #0a0d12;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--green);
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 14px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Scanline overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 0, 0, 0.08) 2px,
+        rgba(0, 0, 0, 0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* Subtle vignette */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.6) 100%);
+      pointer-events: none;
+      z-index: 998;
+    }
+
+    #terminal {
+      width: min(860px, 96vw);
+      height: min(640px, 96vh);
+      border: 1px solid var(--green-dim);
+      box-shadow: 0 0 20px rgba(0, 207, 255, 0.15), inset 0 0 40px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* === HEADER === */
+    #header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--green-dim);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    #header-dots span {
+      display: inline-block;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    #header-dots span:nth-child(1) { background: #ff5f56; box-shadow: 0 0 6px #ff5f56; }
+    #header-dots span:nth-child(2) { background: #ffbd2e; box-shadow: 0 0 6px #ffbd2e; }
+    #header-dots span:nth-child(3) { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    #header-title {
+      flex: 1;
+      text-align: center;
+      letter-spacing: 4px;
+      font-size: 13px;
+      text-shadow: 0 0 10px var(--green);
+      animation: flicker 8s infinite;
+    }
+
+    #status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    /* === CHAT LOG === */
+    #chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    #chat-log::-webkit-scrollbar { width: 4px; }
+    #chat-log::-webkit-scrollbar-track { background: transparent; }
+    #chat-log::-webkit-scrollbar-thumb { background: var(--green-dark); }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-width: 90%;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .msg.user { align-self: flex-end; align-items: flex-end; }
+    .msg.bot  { align-self: flex-start; align-items: flex-start; }
+
+    .msg-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--green-dim);
+    }
+
+    .msg-text {
+      padding: 8px 12px;
+      border: 1px solid;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user .msg-text {
+      border-color: var(--green-dim);
+      color: var(--green);
+      text-shadow: 0 0 6px rgba(0,207,255,0.4);
+    }
+
+    .msg.bot .msg-text {
+      border-color: var(--green-dark);
+      color: #a0e8ff;
+      text-shadow: 0 0 4px rgba(0,207,255,0.2);
+    }
+
+    .cursor-blink {
+      display: inline-block;
+      width: 8px;
+      background: var(--green);
+      animation: blink 0.8s step-end infinite;
+      margin-left: 1px;
+    }
+
+    /* === INPUT BAR === */
+    #input-bar {
+      border-top: 1px solid var(--green-dim);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    #prompt-symbol {
+      color: var(--green);
+      text-shadow: 0 0 8px var(--green);
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    #user-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--green-dark);
+      color: var(--green);
+      font-family: inherit;
+      font-size: 14px;
+      padding: 4px 0;
+      outline: none;
+      caret-color: var(--green);
+      text-shadow: 0 0 6px rgba(0,207,255,0.5);
+    }
+
+    #user-input::placeholder { color: var(--green-dark); }
+
+    #send-btn {
+      background: transparent;
+      border: 1px solid var(--green);
+      color: var(--green);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 6px 16px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      text-shadow: 0 0 6px var(--green);
+      box-shadow: 0 0 8px rgba(0,207,255,0.2);
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    #send-btn:hover:not(:disabled) {
+      background: var(--green-dark);
+      box-shadow: 0 0 16px rgba(0,207,255,0.4);
+    }
+    #send-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    /* === ANIMATIONS === */
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 8px var(--green); }
+      50% { opacity: 0.4; box-shadow: 0 0 2px var(--green); }
+    }
+
+    /* Matrix rain canvas */
+    #matrix-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      opacity: 0.18;
+    }
+
+    #terminal {
+      position: relative;
+      z-index: 1;
+    }
+
+    @keyframes flicker {
+      0%, 95%, 100% { opacity: 1; }
+      96% { opacity: 0.6; }
+      97% { opacity: 1; }
+      98% { opacity: 0.7; }
+      99% { opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="matrix-canvas"></canvas>
+
+<div id="terminal">
+
+  <!-- Header -->
+  <div id="header">
+    <div id="header-dots">
+      <span></span><span></span><span></span>
+    </div>
+    <div id="header-title">// NEURAL LINK TERMINAL //</div>
+    <div id="status-dot"></div>
+  </div>
+
+  <!-- Chat Log -->
+  <div id="chat-log">
+    <div class="msg bot">
+      <div class="msg-label">// SYSTEM</div>
+      <div class="msg-text">NEURAL LINK ESTABLISHED. TYPE ANY MESSAGE TO BEGIN.</div>
+    </div>
+  </div>
+
+  <!-- Input Bar -->
+  <div id="input-bar">
+    <div id="prompt-symbol">&gt;</div>
+    <input id="user-input" type="text" placeholder="enter message..." autocomplete="off" spellcheck="false" />
+    <button id="send-btn" onclick="sendMessage()">SEND</button>
+  </div>
+
+</div>
+
+<script>
+  // === MATRIX RAIN ===
+  (function() {
+    const canvas = document.getElementById('matrix-canvas');
+    const ctx = canvas.getContext('2d');
+    const chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEF';
+    const fontSize = 14;
+    let cols, drops;
+
+    function resize() {
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+      cols  = Math.floor(canvas.width / fontSize);
+      drops = Array(cols).fill(1);
+    }
+
+    function draw() {
+      ctx.fillStyle = 'rgba(10, 13, 18, 0.05)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#00cfff';
+      ctx.font = fontSize + 'px monospace';
+      for (let i = 0; i < drops.length; i++) {
+        const ch = chars[Math.floor(Math.random() * chars.length)];
+        ctx.fillText(ch, i * fontSize, drops[i] * fontSize);
+        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+      }
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+    setInterval(draw, 50);
+  })();
+
+  // === CHAT ===
+  const chatLog    = document.getElementById('chat-log');
+  const userInput  = document.getElementById('user-input');
+  const sendBtn    = document.getElementById('send-btn');
+
+  const DEMO_MODE = false;
+
+  // Conversation history for context
+  const history = [];
+
+  function appendMessage(role, text) {
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+
+    const label = document.createElement('div');
+    label.className = 'msg-label';
+    label.textContent = role === 'user' ? '// YOU' : '// BOT';
+
+    const textDiv = document.createElement('div');
+    textDiv.className = 'msg-text';
+    textDiv.textContent = text;
+
+    div.appendChild(label);
+    div.appendChild(textDiv);
+    chatLog.appendChild(div);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return textDiv;
+  }
+
+  function appendBotPlaceholder() {
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+
+    const label = document.createElement('div');
+    label.className = 'msg-label';
+    label.textContent = '// BOT';
+
+    const textDiv = document.createElement('div');
+    textDiv.className = 'msg-text';
+
+    const cursor = document.createElement('span');
+    cursor.className = 'cursor-blink';
+    cursor.innerHTML = '&nbsp;';
+    textDiv.appendChild(cursor);
+
+    div.appendChild(label);
+    div.appendChild(textDiv);
+    chatLog.appendChild(div);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return { textDiv, cursor };
+  }
+
+  function generateMockReply(latestUserText, history) {
+    const trimmed = latestUserText.trim();
+    if (!trimmed) return 'Demo reply: I did not receive any text. Try typing a message.';
+
+    const lower = trimmed.toLowerCase();
+
+    // Simple intent detection
+    if (lower.includes('hello') || lower.includes('hi') || lower.includes('hey')) {
+      return 'Demo reply: Hello, operator. Neural link is stable. What are you curious about?';
+    }
+
+    if (lower.includes('who are you') || lower.includes('what are you')) {
+      return 'Demo reply: I am a simulated neural terminal assistant running entirely in your browser. No external API calls are being made in this demo.';
+    }
+
+    if (lower.includes('help') || lower.includes('instructions') || lower.includes('commands')) {
+      return [
+        'Demo reply: Available demo commands:',
+        '- Ask me to explain a concept, e.g. "explain caching" or "what is HTML?"',
+        '- Ask for ideas, e.g. "give me a project idea".',
+        '- Chat normally and I will respond in a friendly way.',
+        '',
+        'Remember: this is a local mock, not a real AI model.'
+      ].join('\n');
+    }
+
+    if (lower.includes('time') && (lower.includes('what') || lower.includes('current'))) {
+      const now = new Date();
+      return `Demo reply: Locally simulated time stamp -> ${now.toLocaleString()}`;
+    }
+
+    if (lower.startsWith('explain ')) {
+      const topic = trimmed.slice('explain '.length);
+      return `Demo reply: Here is a high-level explanation of "${topic}":\n- In this demo I cannot truly reason, but you can imagine I am giving you a concise summary.\n- When wired to the real API, this is where a real Claude response about ${topic} would appear.`;
+    }
+
+    if (lower.includes('project idea') || lower.includes('project ideas')) {
+      return [
+        'Demo reply: Here are a few small project ideas:',
+        '- Build a multi-step terminal onboarding flow in this UI.',
+        '- Turn this into a note-taking console that saves notes to localStorage.',
+        '- Add a fake "system logs" panel that streams random log lines.',
+        '',
+        'In a real AI-powered version, Claude could generate many more ideas on demand.'
+      ].join('\n');
+    }
+
+    // Light "conversation" based on previous turn
+    const lastAssistant = [...history].reverse().find(m => m.role === 'assistant');
+    if (lastAssistant && /how are you/i.test(trimmed)) {
+      return 'Demo reply: Systems nominal. All subsystems report green. How are you holding up, operator?';
+    }
+
+    // Fallback: generic friendly response without echoing the full user message
+    return 'Demo reply: Message received. In this demo I can only respond with scripted patterns, but in a real setup this is where a richer, AI-powered reply would appear.';
+  }
+
+  async function typewriter(textDiv, cursor, fullText) {
+    let i = 0;
+    const interval = setInterval(() => {
+      if (i < fullText.length) {
+        textDiv.insertBefore(document.createTextNode(fullText[i]), cursor);
+        i++;
+        chatLog.scrollTop = chatLog.scrollHeight;
+      } else {
+        clearInterval(interval);
+        cursor.remove();
+      }
+    }, 18);
+  }
+
+  async function sendMessage() {
+    const text = userInput.value.trim();
+    if (!text) return;
+
+    // Render user message
+    appendMessage('user', text);
+    userInput.value = '';
+    sendBtn.disabled = true;
+    userInput.disabled = true;
+
+    // Add to history
+    history.push({ role: 'user', content: text });
+
+    // Show bot placeholder
+    const { textDiv, cursor } = appendBotPlaceholder();
+
+    try {
+      let reply;
+
+      if (DEMO_MODE) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        reply = generateMockReply(text, history);
+      } else {
+        const response = await fetch('/chat?message=' + encodeURIComponent(text));
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(errText || `HTTP ${response.status}`);
+        }
+
+        const raw = await response.text();
+        try {
+          const data = JSON.parse(raw);
+          if (Array.isArray(data)) {
+            reply = data.map(item => item.text).filter(Boolean).join('\n') || raw;
+          } else if (typeof data === 'string') {
+            reply = data;
+          } else {
+            reply = data.text || data.output || data.message || data.response || raw;
+          }
+        } catch {
+          reply = raw;
+        }
+      }
+
+      history.push({ role: 'assistant', content: reply });
+      await typewriter(textDiv, cursor, reply);
+
+    } catch (err) {
+      cursor.remove();
+      textDiv.textContent = `[ERROR] ${err.message}`;
+    } finally {
+      sendBtn.disabled = false;
+      userInput.disabled = false;
+      userInput.focus();
+    }
+  }
+
+  // Enter key to send
+  userInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  userInput.focus();
+</script>
+
+</body>
+</html>
